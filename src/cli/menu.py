@@ -263,7 +263,7 @@ def cmd_collect_data(collector: FootballDataCollector, database: Database):
         print("Загрузка...")
         try:
             fixtures = collector.get_fixtures(league_id, season)
-        except Exception as e:
+        except (ValueError, RuntimeError, KeyError) as e:
             print(f"Ошибка API: {e}\n")
             return
         rows = []
@@ -587,7 +587,7 @@ def cmd_optimize_parlays(database: Database, predictor: ScorePredictor):
                 'odds_under_1_5': match['odds_under_1_5'],
             })
             print(f"  ✓ {match['home_team']} vs {match['away_team']}")
-        except Exception as e:
+        except (ValueError, TypeError, KeyError) as e:
             print(f"  ✗ Ошибка для {match['home_team']} vs {match['away_team']}: {e}")
 
     if not predictions:

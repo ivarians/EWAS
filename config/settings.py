@@ -86,26 +86,46 @@ EPSILON = 1e-6  # Small value to prevent division by zero
 
 def validate_config():
     """Validate configuration parameters on module load."""
-    assert 0 < PRIOR_STRENGTH < 100, "PRIOR_STRENGTH must be in (0, 100)"
-    assert 0 <= DC_RHO <= 1, "DC_RHO must be in [0, 1]"
-    assert 0 <= DECAY_RATE < 1, "DECAY_RATE must be in [0, 1)"
-    assert MAX_GOALS >= 5, "MAX_GOALS must be >= 5"
-    assert 0 < SHOTS_CONVERSION_RATE < 1, "SHOTS_CONVERSION_RATE must be in (0, 1)"
-    assert ELO_BASE_RATING > 0, "ELO_BASE_RATING must be positive"
-    assert ELO_K > 0, "ELO_K must be positive"
-    assert 0 <= ODDS_WEIGHT <= 1, "ODDS_WEIGHT must be in [0, 1]"
-    assert MIN_VENUE_MATCHES >= 0, "MIN_VENUE_MATCHES must be non-negative"
-    assert H2H_MIN_MATCHES >= 0, "H2H_MIN_MATCHES must be non-negative"
-    assert NEGBINOM_PRIOR_R > 0, "NEGBINOM_PRIOR_R must be positive"
-    assert LA_ROLLING_WINDOW > 0, "LA_ROLLING_WINDOW must be positive"
-    assert FATIGUE_SHORT_REST_DAYS > 0, "FATIGUE_SHORT_REST_DAYS must be positive"
-    assert FATIGUE_CONGESTION_WINDOW > 0, "FATIGUE_CONGESTION_WINDOW must be positive"
-    assert MOMENTUM_WINDOW > 0, "MOMENTUM_WINDOW must be positive"
-    assert MARKET_CONCENTRATION > 0, "MARKET_CONCENTRATION must be positive"
-    assert WEIGHT_ELO >= 0, "WEIGHT_ELO must be non-negative"
-    assert WEIGHT_FORM >= 0, "WEIGHT_FORM must be non-negative"
-    assert WEIGHT_MOMENTUM >= 0, "WEIGHT_MOMENTUM must be non-negative"
-    assert WEIGHT_H2H >= 0, "WEIGHT_H2H must be non-negative"
+    if not (0 < PRIOR_STRENGTH < 100):
+        raise ValueError("PRIOR_STRENGTH must be in (0, 100)")
+    if not (0 <= DC_RHO <= 1):
+        raise ValueError("DC_RHO must be in [0, 1]")
+    if not (0 <= DECAY_RATE < 1):
+        raise ValueError("DECAY_RATE must be in [0, 1)")
+    if not (MAX_GOALS >= 5):
+        raise ValueError("MAX_GOALS must be >= 5")
+    if not (0 < SHOTS_CONVERSION_RATE < 1):
+        raise ValueError("SHOTS_CONVERSION_RATE must be in (0, 1)")
+    if not (ELO_BASE_RATING > 0):
+        raise ValueError("ELO_BASE_RATING must be positive")
+    if not (ELO_K > 0):
+        raise ValueError("ELO_K must be positive")
+    if not (0 <= ODDS_WEIGHT <= 1):
+        raise ValueError("ODDS_WEIGHT must be in [0, 1]")
+    if not (MIN_VENUE_MATCHES >= 0):
+        raise ValueError("MIN_VENUE_MATCHES must be non-negative")
+    if not (H2H_MIN_MATCHES >= 0):
+        raise ValueError("H2H_MIN_MATCHES must be non-negative")
+    if not (NEGBINOM_PRIOR_R > 0):
+        raise ValueError("NEGBINOM_PRIOR_R must be positive")
+    if not (LA_ROLLING_WINDOW > 0):
+        raise ValueError("LA_ROLLING_WINDOW must be positive")
+    if not (FATIGUE_SHORT_REST_DAYS > 0):
+        raise ValueError("FATIGUE_SHORT_REST_DAYS must be positive")
+    if not (FATIGUE_CONGESTION_WINDOW > 0):
+        raise ValueError("FATIGUE_CONGESTION_WINDOW must be positive")
+    if not (MOMENTUM_WINDOW > 0):
+        raise ValueError("MOMENTUM_WINDOW must be positive")
+    if not (MARKET_CONCENTRATION > 0):
+        raise ValueError("MARKET_CONCENTRATION must be positive")
+    if not (WEIGHT_ELO >= 0):
+        raise ValueError("WEIGHT_ELO must be non-negative")
+    if not (WEIGHT_FORM >= 0):
+        raise ValueError("WEIGHT_FORM must be non-negative")
+    if not (WEIGHT_MOMENTUM >= 0):
+        raise ValueError("WEIGHT_MOMENTUM must be non-negative")
+    if not (WEIGHT_H2H >= 0):
+        raise ValueError("WEIGHT_H2H must be non-negative")
 
 
 # Validate configuration on module import

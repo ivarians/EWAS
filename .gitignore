@@ -35,7 +35,7 @@ htmlcov/
 # Data artifacts
 data/*.pkl
 data/*.pickle
-*.parquet
+data/*.parquet
 
 # Memory database
 memory.db

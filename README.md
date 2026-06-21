@@ -31,19 +31,6 @@ pip install -r requirements-dev.txt
 
 Включает: pytest, pytest-cov, ruff, optuna, xgboost, lightgbm.
 
-### Опциональные зависимости
-
-```bash
-# Для оптимизации гиперпараметров
-pip install optuna
-
-# Для ансамбля моделей
-pip install xgboost lightgbm
-
-# Для калибровки (уже в requirements.txt, но явно)
-pip install scikit-learn
-```
-
 ## Настройка
 
 Создайте файл `.env` в корне проекта:
@@ -51,6 +38,7 @@ pip install scikit-learn
 ```env
 FOOTBALL_API_KEY=your_api_key_here
 NEWS_API_KEY=your_news_api_key_here
+THESPORTSDB_API_KEY=your_thesportsdb_key_here
 ```
 
 ## Использование
