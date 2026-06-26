@@ -4,7 +4,10 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
-from config.settings import DC_RHO, DECAY_RATE, ELO_BASE_RATING, ODDS_WEIGHT, PRIOR_STRENGTH
+from config.settings import (
+    DC_RHO, DECAY_RATE, ELO_BASE_RATING, HIER_DECAY_RATE, HIER_SHRINKAGE,
+    ODDS_WEIGHT, PRIOR_STRENGTH,
+)
 from src.analysis.injuries import InjuryAnalyzer
 from src.analysis.news import NewsAnalyzer
 from src.data.collector import FootballDataCollector
@@ -410,3 +413,124 @@ class ModelTrainer:
             y = _outcome_vector(*{"H": (1, 0), "D": (0, 0), "A": (0, 1)}[label])
             total += brier_score(vec, y)
         return total / len(features) if features else 1.0
+
+    # -----------------------------------------------------------------------
+    # Hier-Bayes (Dixon-Coles MLE) backtest and comparison
+    # -----------------------------------------------------------------------
+
+    def backtest_hier_bayes(
+        self,
+        matches: pd.DataFrame,
+        window: int = 20,
+        target: str = "goals",
+        shrinkage: float = HIER_SHRINKAGE,
+        decay_rate: float = HIER_DECAY_RATE,
+    ) -> Dict:
+        """Walk-forward backtest for HierBayesPredictor (Dixon-Coles MLE).
+
+        Refits the model at each step on the expanding window, then predicts
+        the next match.  No uncertainty sampling (n_samples=0) for speed.
+        """
+        from src.model.xg_predictor import HierBayesPredictor
+
+        matches = normalize_matches(matches)
+        rows = []
+
+        for i in range(window, len(matches)):
+            historical = matches.iloc[:i]
+            current = matches.iloc[i]
+
+            pred_obj = HierBayesPredictor(
+                shrinkage=shrinkage, decay_rate=decay_rate, target=target,
+            )
+            pred_obj.fit(historical, target=target)
+            pred = pred_obj.predict(
+                home_team_id=current["home_team"],
+                away_team_id=current["away_team"],
+                n_samples=0,
+                uncertainty=False,
+            )
+
+            hg, ag = int(current["home_goals"]), int(current["away_goals"])
+            label = _outcome_label(hg, ag)
+            y = _outcome_vector(hg, ag)
+            p = np.array([pred["prob_home_win"], pred["prob_draw"], pred["prob_away_win"]])
+            p_correct = pred[{"H": "prob_home_win", "D": "prob_draw", "A": "prob_away_win"}[label]]
+
+            rows.append({
+                "predicted_home": pred["home_goals"],
+                "predicted_away": pred["away_goals"],
+                "actual_home": hg,
+                "actual_away": ag,
+                "brier": brier_score(p, y),
+                "log_loss": log_loss_one(p_correct),
+                "predicted_label": _outcome_label(pred["home_goals"], pred["away_goals"]),
+                "actual_label": label,
+            })
+
+        if not rows:
+            return {
+                "exact_match_accuracy": 0.0,
+                "result_accuracy": 0.0,
+                "total_matches": 0,
+                "brier_score": None,
+                "log_loss": None,
+                "model": "hier_bayes",
+            }
+
+        df = pd.DataFrame(rows)
+        exact = float(
+            ((df["predicted_home"] == df["actual_home"]) &
+             (df["predicted_away"] == df["actual_away"])).mean()
+        )
+        result = float((df["predicted_label"] == df["actual_label"]).mean())
+        avg_brier = float(df["brier"].mean())
+        avg_ll = float(df["log_loss"].mean())
+
+        logger.info(
+            "HierBayes backtest: exact=%.2f%% result=%.2f%% brier=%.4f ll=%.4f (%d matches)",
+            exact * 100, result * 100, avg_brier, avg_ll, len(df),
+        )
+        return {
+            "exact_match_accuracy": exact,
+            "result_accuracy": result,
+            "total_matches": len(df),
+            "brier_score": avg_brier,
+            "log_loss": avg_ll,
+            "model": "hier_bayes",
+        }
+
+    def compare_models(
+        self,
+        matches: pd.DataFrame,
+        window: int = 20,
+        target: str = "goals",
+    ) -> Dict:
+        """Run both ScorePredictor (heuristic) and HierBayes (MLE) on the same data.
+
+        Returns a side-by-side comparison of Brier score, accuracy, and log-loss.
+        """
+        matches = normalize_matches(matches)
+
+        old_result = self.backtest(matches, window=window)
+        new_result = self.backtest_hier_bayes(
+            matches, window=window, target=target,
+        )
+
+        brier_delta = None
+        if old_result.get("brier_score") is not None and new_result.get("brier_score") is not None:
+            brier_delta = old_result["brier_score"] - new_result["brier_score"]
+
+        logger.info(
+            "Model comparison: old_brier=%.4f new_brier=%.4f delta=%.4f (%s)",
+            old_result.get("brier_score", 0),
+            new_result.get("brier_score", 0),
+            brier_delta or 0,
+            "MLE wins" if brier_delta and brier_delta > 0 else "heuristic wins",
+        )
+        return {
+            "heuristic": old_result,
+            "hier_bayes": new_result,
+            "brier_delta": brier_delta,
+            "winner": "hier_bayes" if brier_delta and brier_delta > 0 else "heuristic",
+        }

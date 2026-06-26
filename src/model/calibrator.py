@@ -1,10 +1,10 @@
 import logging
 from typing import Dict, List
 
-import joblib
 import numpy as np
 
 from config.settings import CALIBRATOR_PATH
+from src.utils.helpers import safe_joblib_dump, safe_joblib_load
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +76,7 @@ class ProbabilityCalibrator:
         }
 
     def save(self) -> None:
-        joblib.dump(
+        safe_joblib_dump(
             {"model": self._model, "fitted": self._fitted},
             CALIBRATOR_PATH,
         )
@@ -85,7 +85,7 @@ class ProbabilityCalibrator:
     def load(self) -> bool:
         if not CALIBRATOR_PATH.exists():
             return False
-        data = joblib.load(CALIBRATOR_PATH)
+        data = safe_joblib_load(CALIBRATOR_PATH)
         self._model = data.get("model")
         self._fitted = data.get("fitted", False)
         logger.info("Calibrator loaded from %s", CALIBRATOR_PATH)

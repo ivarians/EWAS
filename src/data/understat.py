@@ -37,10 +37,18 @@ def fetch_league_xg(league: str, season: int) -> pd.DataFrame:
         logger.error("Understat request failed: %s", e)
         return pd.DataFrame()
 
+    if "var datesData" not in resp.text:
+        logger.error(
+            "Understat page structure changed for %s %d — 'var datesData' not found. "
+            "The site may have been redesigned; parser needs updating.",
+            league, season,
+        )
+        return pd.DataFrame()
+
     # Data is embedded as JSON.parse('...') in a <script> block
     m = re.search(r"var datesData\s*=\s*JSON\.parse\('(.+?)'\)", resp.text)
     if not m:
-        logger.error("Could not locate datesData in Understat page for %s %d", league, season)
+        logger.error("Could not locate datesData JSON in Understat page for %s %d", league, season)
         return pd.DataFrame()
 
     try:

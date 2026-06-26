@@ -30,7 +30,7 @@ class TheSportsDBClient:
             response.raise_for_status()
             return response.json()
         except requests.RequestException as e:
-            logger.error(f"TheSportsDB API request failed: {e}")
+            logger.error("TheSportsDB API request failed: %s", e)
             return {}
 
     def search_league(self, league_name: str) -> Optional[Dict]:
@@ -89,7 +89,7 @@ class TheSportsDBClient:
                 }
                 matches.append(match)
             except (ValueError, TypeError) as e:
-                logger.warning(f"Failed to parse match: {e}")
+                logger.warning("Failed to parse match: %s", e)
                 continue
 
         return pd.DataFrame(matches)
@@ -132,31 +132,31 @@ def fetch_league_data(league_name: str, season: str) -> pd.DataFrame:
     full_name = LEAGUE_NAMES.get(league_name_lower, league_name)
 
     # Search for league
-    logger.info(f"Searching for league: {full_name}")
+    logger.info("Searching for league: %s", full_name)
     league = client.search_league(full_name)
 
     if not league:
-        logger.error(f"League not found: {full_name}")
+        logger.error("League not found: %s", full_name)
         return pd.DataFrame()
 
     league_id = league.get("idLeague")
     if not league_id:
-        logger.error(f"League ID not found for: {full_name}")
+        logger.error("League ID not found for: %s", full_name)
         return pd.DataFrame()
 
-    logger.info(f"Found league: {league.get('strLeague')} (ID: {league_id})")
+    logger.info("Found league: %s (ID: %s)", league.get('strLeague'), league_id)
 
     # Get season events
-    logger.info(f"Fetching matches for season {season}")
+    logger.info("Fetching matches for season %s", season)
     events = client.get_season_events(league_id, season)
 
     if not events:
-        logger.warning(f"No matches found for {full_name} season {season}")
+        logger.warning("No matches found for %s season %s", full_name, season)
         return pd.DataFrame()
 
     # Parse to DataFrame
     df = client.parse_matches_to_dataframe(events)
-    logger.info(f"Loaded {len(df)} matches from TheSportsDB")
+    logger.info("Loaded %d matches from TheSportsDB", len(df))
 
     return df
 

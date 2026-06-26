@@ -12,13 +12,25 @@ DATA_DIR.mkdir(exist_ok=True)
 
 API_KEYS = {
     "football_api": os.getenv("FOOTBALL_API_KEY"),
+    # NOTE: news_api is read here for future use, but NewsAnalyzer currently
+    # does keyword matching on provided articles — no API call is made yet.
     "news_api": os.getenv("NEWS_API_KEY"),
+    "odds_api": os.getenv("ODDS_API_KEY"),
 }
 
 CACHE_TTL = 3600
 
 CALIBRATOR_PATH = DATA_DIR / "calibrator.pkl"
 ENSEMBLE_PATH = DATA_DIR / "ensemble.pkl"
+
+# Hier-Bayes (Dixon-Coles MLE) model — HIER_DECAY_RATE set after DECAY_RATE below
+HIER_SHRINKAGE = 0.1
+HIER_TARGET = "goals"
+HIER_MODEL_PATH = DATA_DIR / "hier_bayes.npz"
+HIER_N_SAMPLES = 1000
+
+# DuckDB storage
+DUCKDB_PATH = DATA_DIR / "ewas.duckdb"
 
 # ELO parameters
 ELO_BASE_RATING = 1500.0
@@ -45,6 +57,7 @@ H2H_MIN_MATCHES = 3
 
 # Time decay — exponential rate per day (0 = disabled)
 DECAY_RATE = 0.003
+HIER_DECAY_RATE = DECAY_RATE
 
 # Index-based EWMA fallback when no date column (assumed days between matches)
 EWMA_ASSUMED_DAYS = 7

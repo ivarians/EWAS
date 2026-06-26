@@ -34,13 +34,25 @@ htmlcov/
 
 # Data artifacts
 data/*.pkl
+data/*.pkl.sha256
 data/*.pickle
 data/*.parquet
+data/*.npz
 
 # Memory database
 memory.db
 memory.db-shm
 memory.db-wal
+
+# DuckDB
+data/*.duckdb
+data/*.duckdb.wal
+
+# Agent / local runtime artifacts
+.agent2048/
+.forge/
+*.log
+_patch_*.py
 
 # OS files
 .DS_Store

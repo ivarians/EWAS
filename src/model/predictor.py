@@ -92,9 +92,6 @@ def build_elo_ratings(df: pd.DataFrame) -> Dict:
     return ratings
 
 
-    return ratings
-
-
 def get_elo_rating(ratings: Dict, team, match_idx: int) -> float:
     sorted_keys = ratings.get("__sorted_keys__", [-1])
     pos = bisect.bisect_left(sorted_keys, match_idx) - 1
@@ -111,6 +108,8 @@ def get_elo_rating(ratings: Dict, team, match_idx: int) -> float:
 # ---------------------------------------------------------------------------
 
 def implied_probs(odds_h: float, odds_d: float, odds_a: float):
+    if odds_h <= 0 or odds_d <= 0 or odds_a <= 0:
+        raise ValueError(f"Odds must be positive, got {odds_h}/{odds_d}/{odds_a}")
     raw = [1.0 / odds_h, 1.0 / odds_d, 1.0 / odds_a]
     s = sum(raw)
     return [p / s for p in raw]
@@ -677,7 +676,7 @@ class ScorePredictor:
         expected_away = float((j_idx * prob_matrix).sum())
         total_prob = prob_home_win + prob_draw + prob_away_win
 
-        if home_odds and draw_odds and away_odds:
+        if home_odds and draw_odds and away_odds and home_odds > 0 and draw_odds > 0 and away_odds > 0:
             try:
                 model_p = np.array([prob_home_win, prob_draw, prob_away_win]) / total_prob
                 blended = self._blend_with_odds(model_p, home_odds, draw_odds, away_odds)
@@ -705,6 +704,11 @@ class ScorePredictor:
                 form_h, form_a, h2h, result_probs,
             )
             result_probs = self._ensemble.predict_proba(features, result_probs)
+
+        # Guard against unnormalised output from any calibrator/ensemble/transform.
+        total = sum(result_probs.values())
+        if total > 0:
+            result_probs = {k: v / total for k, v in result_probs.items()}
 
         return {
             "home_goals": best_home,

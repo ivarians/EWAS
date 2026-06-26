@@ -1,6 +1,9 @@
+import hashlib
 import logging
+from pathlib import Path
 from typing import Dict
 
+import joblib
 import pandas as pd
 
 logger = logging.getLogger(__name__)
@@ -136,3 +139,29 @@ def format_match_result(prediction: Dict, home_team: str, away_team: str) -> str
         f"X {prediction['prob_draw']:.1%} | "
         f"П2 {prediction['prob_away_win']:.1%}"
     )
+
+
+def safe_joblib_dump(obj, path: Path) -> None:
+    """Save with joblib and write a SHA-256 sidecar hash for integrity."""
+    path = Path(path)
+    joblib.dump(obj, path)
+    h = hashlib.sha256(path.read_bytes()).hexdigest()
+    Path(str(path) + ".sha256").write_text(h)
+
+
+def safe_joblib_load(path: Path):
+    """Load joblib pickle after verifying its SHA-256 sidecar hash.
+
+    If the hash file is missing (pre-existing pickle), loads with a warning.
+    If the hash file exists but does not match, raises ValueError.
+    """
+    path = Path(path)
+    hash_path = Path(str(path) + ".sha256")
+    if hash_path.exists():
+        expected = hash_path.read_text().strip()
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if expected != actual:
+            raise ValueError(f"Hash mismatch for {path} — refusing to load")
+    else:
+        logger.warning("No hash file for %s — loading without integrity check", path)
+    return joblib.load(path)

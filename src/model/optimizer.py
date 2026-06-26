@@ -33,6 +33,7 @@ def optimize_hyperparameters(
 
     elo = build_elo_ratings(matches)
     has_ensemble = ensemble is not None and getattr(ensemble, "_fitted", False)
+    _original_blend_weight = getattr(ensemble, "blend_weight", None) if has_ensemble else None
 
     def objective(trial):
         prior = trial.suggest_float("prior_strength", 1.0, 20.0)
@@ -93,6 +94,9 @@ def optimize_hyperparameters(
 
     study = optuna.create_study(direction="minimize")
     study.optimize(objective, n_trials=n_trials, show_progress_bar=True)
+
+    if has_ensemble and _original_blend_weight is not None:
+        ensemble.blend_weight = _original_blend_weight
 
     best = study.best_params
     best["best_brier"] = study.best_value

@@ -146,7 +146,7 @@ def test_tracker_update_closing_odds(tmp_tracker_path):
 
 def test_tracker_summary_empty(tmp_tracker_path):
     tracker = PredictionTracker(path=tmp_tracker_path)
-    assert tracker.summary() == {"total": 0}
+    assert tracker.summary() == {"total_predictions": 0}
 
 
 def test_tracker_summary_with_data(tmp_tracker_path):

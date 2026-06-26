@@ -1,6 +1,6 @@
-pytest>=7.0.0
-pytest-cov>=4.0.0
-ruff>=0.4.0
-optuna>=3.5.0
-xgboost>=2.0.0
-lightgbm>=4.2.0
+pytest>=7.0,<9
+pytest-cov>=4.0,<6
+ruff>=0.4,<1
+optuna>=3.5,<5
+xgboost>=2.0,<3
+lightgbm>=4.2,<5

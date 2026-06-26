@@ -30,6 +30,8 @@ class BetOption:
         self.home_team = home_team
         self.away_team = away_team
         self.bet_type = bet_type
+        if odds <= 0:
+            raise ValueError(f"odds must be positive, got {odds}")
         self.odds = odds
         self.prob = prob
         self.value = self._calculate_value()
@@ -186,7 +188,7 @@ class ParlayOptimizer:
         value_bets = self.filter_value_bets(options)
 
         if len(value_bets) < n_legs:
-            logger.warning(f"Not enough value bets ({len(value_bets)}) for {n_legs}-leg parlay")
+            logger.warning("Not enough value bets (%d) for %d-leg parlay", len(value_bets), n_legs)
             return []
 
         # Group by match to avoid multiple bets on same match
@@ -204,7 +206,7 @@ class ParlayOptimizer:
             best_per_match.append(best)
 
         if len(best_per_match) < n_legs:
-            logger.warning(f"Not enough matches ({len(best_per_match)}) for {n_legs}-leg parlay")
+            logger.warning("Not enough matches (%d) for %d-leg parlay", len(best_per_match), n_legs)
             return []
 
         # Generate all combinations
@@ -238,10 +240,10 @@ class ParlayOptimizer:
         """
         options = self.create_bet_options(predictions)
 
-        logger.info(f"Created {len(options)} bet options from {len(predictions)} matches")
+        logger.info("Created %d bet options from %d matches", len(options), len(predictions))
 
         value_bets = self.filter_value_bets(options)
-        logger.info(f"Found {len(value_bets)} value bets")
+        logger.info("Found %d value bets", len(value_bets))
 
         results = {
             "total_options": len(options),
@@ -252,7 +254,7 @@ class ParlayOptimizer:
         for n_legs in range(min_legs, max_legs + 1):
             parlays = self.find_optimal_parlays(options, n_legs)
             results["parlays"][n_legs] = parlays[:top_n]
-            logger.info(f"Found {len(parlays)} valid {n_legs}-leg parlays")
+            logger.info("Found %d valid %d-leg parlays", len(parlays), n_legs)
 
         return results
 

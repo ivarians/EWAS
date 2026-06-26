@@ -15,14 +15,6 @@ class RefereeAnalyzer:
     """
 
     def calculate_referee_impact(self, referee_stats: Dict) -> float:
-        """
-        referee_stats keys (all optional):
-            avg_goals_per_match  : float — referee's historical avg total goals/match
-            league_avg_goals     : float — baseline league avg total goals/match
-            avg_cards_per_match  : float — referee cards per match (unused but extensible)
-
-        Returns a multiplicative factor in [0.90, 1.10] applied to both lambdas.
-        """
         ref_avg = referee_stats.get("avg_goals_per_match")
         league_avg = referee_stats.get("league_avg_goals", 2.5)
 
@@ -33,11 +25,11 @@ class RefereeAnalyzer:
         return float(np.clip(factor, 0.90, 1.10))
 
     def compute_referee_stats(self, df: pd.DataFrame, referee_name: str) -> Dict:
-        """Compute referee stats from a normalised match DataFrame.
-
-        Expects 'referee' column in df. Returns dict for calculate_referee_impact().
-        """
+        if df is None or df.empty:
+            return {}
         if "referee" not in df.columns or df["referee"].isna().all():
+            return {}
+        if "home_goals" not in df.columns or "away_goals" not in df.columns:
             return {}
 
         ref_mask = df["referee"].fillna("").str.lower() == referee_name.lower()
@@ -47,8 +39,18 @@ class RefereeAnalyzer:
             logger.debug("Too few matches for referee '%s' (%d)", referee_name, len(ref_matches))
             return {}
 
-        total_goals = (ref_matches["home_goals"] + ref_matches["away_goals"]).mean()
-        league_avg = (df["home_goals"] + df["away_goals"]).mean()
+        ref_total = ref_matches["home_goals"] + ref_matches["away_goals"]
+        league_total = df["home_goals"] + df["away_goals"]
+
+        if ref_total.isna().all() or league_total.isna().all():
+            logger.debug("All-NaN goals for referee '%s'", referee_name)
+            return {}
+
+        total_goals = ref_total.mean()
+        league_avg = league_total.mean()
+
+        if pd.isna(total_goals) or pd.isna(league_avg) or league_avg <= 0:
+            return {}
 
         return {
             "avg_goals_per_match": float(total_goals),

@@ -5,6 +5,7 @@
 ## Возможности
 
 - **Bayesian Poisson/Negative Binomial** модель с Dixon-Coles correction
+- **Hierarchical/Dixon-Coles MLE** модель с регуляризацией и оценкой неопределённости
 - **ELO-рейтинг** с адаптивным K-factor и раздельными home/away рейтингами
 - **Анализ формы и моментума** команд
 - **Учёт усталости** по расписанию матчей
@@ -13,7 +14,11 @@
 - **Оптимизация гиперпараметров** через Optuna
 - **Ablation study** для оценки вклада каждого фактора
 - **Оптимизация экспрессов** (parlay bets) с Kelly criterion
-- **Загрузка данных** из API-football, TheSportsDB, Understat (xG), CSV
+- **Prop-модели** — карточки, угловые, удары игроков
+- **Betting-портфель** с управлением рисками, drawdown-circuit breaker и settlement
+- **Мониторинг и дрифт** — отслеживание качества модели и алерты
+- **DuckDB-хранилище** для матчей, коэффициентов и прогнозов
+- **Загрузка данных** из API-football, TheSportsDB, Understat, FBref (xG), CSV
 
 ## Установка
 
@@ -33,12 +38,20 @@ pip install -r requirements-dev.txt
 
 ## Настройка
 
-Создайте файл `.env` в корне проекта:
+Создайте файл `.env` в корне проекта (пример — `.env.example`):
 
 ```env
 FOOTBALL_API_KEY=your_api_key_here
-NEWS_API_KEY=your_news_api_key_here
+NEWS_API_KEY=your_api_key_here
 THESPORTSDB_API_KEY=your_thesportsdb_key_here
+ODDS_API_KEY=your_odds_api_key_here
+TELEGRAM_BOT_TOKEN=optional
+TELEGRAM_CHAT_ID=optional
+SMTP_HOST=optional
+SMTP_PORT=587
+SMTP_USER=optional
+SMTP_PASSWORD=optional
+ALERT_EMAIL_TO=optional
 ```
 
 ## Использование
@@ -85,38 +98,80 @@ EPL, La Liga, Bundesliga, Serie A, Ligue 1, RFPL
 
 ```
 EWAS/
-├── main.py                 # Точка входа, CLI меню
+├── main.py                      # Точка входа, CLI меню
 ├── config/
-│   └── settings.py         # Константы и конфигурация
+│   └── settings.py              # Константы и конфигурация
 ├── src/
 │   ├── data/
-│   │   ├── collector.py    # API-football клиент
-│   │   ├── database.py     # Хранение данных (Parquet)
-│   │   ├── thesportsdb.py  # TheSportsDB клиент
-│   │   └── understat.py    # Парсинг xG из Understat
+│   │   ├── collector.py         # API-football клиент
+│   │   ├── database.py          # Хранение данных (Parquet)
+│   │   ├── duckdb_store.py      # DuckDB-хранилище (новое)
+│   │   ├── fbref.py             # Парсинг xG из FBref (новое)
+│   │   ├── league_registry.py   # Реестр лиг и тиров (новое)
+│   │   ├── odds_collector.py    # Сбор live-коэффициентов (новое)
+│   │   ├── thesportsdb.py       # TheSportsDB клиент
+│   │   └── understat.py         # Парсинг xG из Understat
 │   ├── model/
-│   │   ├── predictor.py    # Основная модель (Bayesian + DC)
-│   │   ├── trainer.py      # Обучение и оценка
-│   │   ├── calibrator.py   # Logistic Regression
-│   │   ├── ensemble.py     # XGB/LGBM/MLP ансамбль
-│   │   ├── optimizer.py    # Optuna гиперпараметры
-│   │   ├── ablation.py     # Ablation study
-│   │   └── parlay_optimizer.py  # Оптимизация экспрессов
+│   │   ├── predictor.py         # Основная модель (Bayesian + DC)
+│   │   ├── hier_bayes.py        # Dixon-Coles MLE-модель (новое)
+│   │   ├── xg_predictor.py      # Иерархический байесовский предиктор (новое)
+│   │   ├── trainer.py           # Обучение и оценка
+│   │   ├── calibrator.py        # Logistic Regression
+│   │   ├── ensemble.py          # XGB/LGBM/MLP ансамбль
+│   │   ├── optimizer.py         # Optuna гиперпараметры
+│   │   ├── ablation.py          # Ablation study
+│   │   ├── parlay_optimizer.py  # Оптимизация экспрессов
+│   │   ├── market_selector.py   # Выбор лучших рынков (новое)
+│   │   ├── staking.py           # Kelly-стейкинг с учётом неопределённости (новое)
+│   │   └── props/               # Prop-модели (карточки, угловые, удары) (новое)
+│   │       ├── base.py
+│   │       ├── cards.py
+│   │       ├── corners.py
+│   │       └── player_shots.py
 │   ├── analysis/
-│   │   ├── statistics.py   # Форма, моментум
-│   │   ├── fatigue.py      # Анализ усталости
-│   │   ├── referee.py      # Влияние арбитра
-│   │   ├── injuries.py     # Травмы игроков
-│   │   └── news.py         # Новостной сентимент
+│   │   ├── statistics.py        # Форма, моментум
+│   │   ├── fatigue.py           # Анализ усталости
+│   │   ├── referee.py           # Влияние арбитра
+│   │   ├── injuries.py          # Травмы игроков
+│   │   └── news.py              # Новостной сентимент
 │   ├── cli/
-│   │   └── menu.py         # CLI меню и команды
+│   │   └── menu.py              # CLI меню и команды
 │   ├── tracking/
-│   │   └── tracker.py      # Трекинг прогнозов и CLV-анализ
+│   │   └── tracker.py           # Трекинг прогнозов и CLV-анализ
+│   ├── betting/                 # Портфель и settlement (новое)
+│   │   ├── portfolio.py
+│   │   └── settlement.py
+│   ├── pipeline/                # ETL-пайплайн и feature store (новое)
+│   │   ├── ingest.py
+│   │   ├── quality.py
+│   │   ├── features.py
+│   │   └── scheduler.py
+│   ├── monitoring/                # Алерты, дрифт, дашборд (новое)
+│   │   ├── alerts.py
+│   │   ├── drift.py
+│   │   └── dashboard.py
+│   ├── storage/                 # DuckDB-репозиторий (новое)
+│   │   └── duckdb_store.py
 │   └── utils/
-│       └── helpers.py      # Нормализация данных
-├── data/                   # Хранилище данных (Parquet, pickle)
-└── tests/                  # Pytest тесты
+│       └── helpers.py           # Нормализация данных
+├── data/                        # Хранилище данных (Parquet, pickle, DuckDB)
+└── tests/                       # Pytest тесты
 ```
+
+## Разработка
+
+```bash
+make dev-install   # установить prod + dev зависимости
+make test            # pytest с подробным выводом
+make lint            # ruff check
+make fix             # автоисправления ruff
+make clean           # очистить кеши
+```
+
+## CI
+
+GitHub Actions запускает линтер и тесты на Python 3.10, 3.11 и 3.12
+при каждом пуше в `main`/`master` и при pull request.
 
 ## Тесты
 

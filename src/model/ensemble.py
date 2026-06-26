@@ -1,10 +1,10 @@
 import logging
 from typing import Dict, Optional
 
-import joblib
 import numpy as np
 
 from config.settings import ENSEMBLE_PATH
+from src.utils.helpers import safe_joblib_dump, safe_joblib_load
 
 logger = logging.getLogger(__name__)
 
@@ -166,7 +166,7 @@ class XGBEnsemble:
                                form_h, form_a, h2h, probs)
 
     def save(self) -> None:
-        joblib.dump({
+        safe_joblib_dump({
             "xgb": self._xgb,
             "lgbm": self._lgbm,
             "mlp": self._mlp,
@@ -179,7 +179,7 @@ class XGBEnsemble:
     def load(self) -> bool:
         if not ENSEMBLE_PATH.exists():
             return False
-        data = joblib.load(ENSEMBLE_PATH)
+        data = safe_joblib_load(ENSEMBLE_PATH)
         self._xgb = data.get("xgb")
         self._lgbm = data.get("lgbm")
         self._mlp = data.get("mlp")

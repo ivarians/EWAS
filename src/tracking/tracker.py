@@ -6,6 +6,7 @@ line to measure whether the model beats the market.
 
 import json
 import logging
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -13,9 +14,28 @@ from typing import Dict, List, Optional
 import numpy as np
 import pandas as pd
 
+from config.settings import DATA_DIR
+
 logger = logging.getLogger(__name__)
 
-_TRACKER_PATH = Path("data/predictions.jsonl")
+_TRACKER_PATH = DATA_DIR / "predictions.jsonl"
+
+# Known keys that are stored as named attributes, not in `extra`.
+_KNOWN_KEYS = frozenset({
+    "id", "home_team", "away_team", "prob_home", "prob_draw", "prob_away",
+    "predicted_score", "opening_odds_home", "opening_odds_draw",
+    "opening_odds_away", "match_date", "league", "actual_home_goals",
+    "actual_away_goals", "actual_result", "closing_odds_home",
+    "closing_odds_draw", "closing_odds_away", "profit_loss",
+    "clv_home", "clv_draw", "clv_away", "created_at",
+})
+
+
+def _normalized_implied_probs(odds_h: float, odds_d: float, odds_a: float):
+    """Return overround-normalised implied probabilities for a 1X2 line."""
+    raw = [1.0 / odds_h, 1.0 / odds_d, 1.0 / odds_a]
+    s = sum(raw)
+    return [p / s for p in raw]
 
 
 class PredictionRecord:
@@ -36,7 +56,9 @@ class PredictionRecord:
         league: Optional[str] = None,
         **extra,
     ):
-        self.id = f"{home_team}_{away_team}_{datetime.now().strftime('%Y%m%d%H%M%S')}"
+        # Use microsecond precision to avoid ID collisions when multiple
+        # predictions for the same match are created within the same second.
+        self.id = f"{home_team}_{away_team}_{datetime.now().strftime('%Y%m%d%H%M%S%f')}"
         self.home_team = home_team
         self.away_team = away_team
         self.prob_home = prob_home
@@ -89,16 +111,37 @@ class PredictionRecord:
         """CLV = (model_prob - implied_closing_prob) / implied_closing_prob.
 
         Positive CLV means the model found value vs the closing market.
+        Uses overround-normalised implied probabilities so CLV is not
+        biased by the bookmaker margin.
         """
-        for side, model_p, cl_odds, clv_attr in [
-            ("home", self.prob_home, self.closing_odds_home, "clv_home"),
-            ("draw", self.prob_draw, self.closing_odds_draw, "clv_draw"),
-            ("away", self.prob_away, self.closing_odds_away, "clv_away"),
-        ]:
-            if cl_odds and cl_odds > 0 and model_p > 0:
-                implied = 1.0 / cl_odds
-                clv = (model_p - implied) / implied
-                setattr(self, clv_attr, clv)
+        cl_h = self.closing_odds_home
+        cl_d = self.closing_odds_draw
+        cl_a = self.closing_odds_away
+
+        # Need all three closing odds to normalise the overround properly.
+        if cl_h and cl_d and cl_a and cl_h > 0 and cl_d > 0 and cl_a > 0:
+            imp_h, imp_d, imp_a = _normalized_implied_probs(cl_h, cl_d, cl_a)
+            for model_p, implied, clv_attr in [
+                (self.prob_home, imp_h, "clv_home"),
+                (self.prob_draw, imp_d, "clv_draw"),
+                (self.prob_away, imp_a, "clv_away"),
+            ]:
+                if model_p > 0 and implied > 0:
+                    setattr(self, clv_attr, (model_p - implied) / implied)
+                else:
+                    setattr(self, clv_attr, None)
+        else:
+            # Fallback: per-side raw implied if only one odds is available
+            for model_p, cl_odds, clv_attr in [
+                (self.prob_home, cl_h, "clv_home"),
+                (self.prob_draw, cl_d, "clv_draw"),
+                (self.prob_away, cl_a, "clv_away"),
+            ]:
+                if cl_odds and cl_odds > 0 and model_p > 0:
+                    implied = 1.0 / cl_odds
+                    setattr(self, clv_attr, (model_p - implied) / implied)
+                else:
+                    setattr(self, clv_attr, None)
 
     def compute_profit_loss(self, stake: float = 1.0):
         """Calculate P&L for a flat-stake bet on the model's pick."""
@@ -112,6 +155,7 @@ class PredictionRecord:
         odds = odds_map.get(pick)
 
         if odds is None or odds <= 0:
+            self.profit_loss = None
             return None
 
         if self.actual_result == pick:
@@ -151,31 +195,36 @@ class PredictionRecord:
 
     @classmethod
     def from_dict(cls, d: dict) -> "PredictionRecord":
+        # Separate known fields from extra fields so round-trip preserves data.
+        known = {k: v for k, v in d.items() if k in _KNOWN_KEYS}
+        extra = {k: v for k, v in d.items() if k not in _KNOWN_KEYS}
+
         rec = cls(
-            home_team=d["home_team"],
-            away_team=d["away_team"],
-            prob_home=d["prob_home"],
-            prob_draw=d["prob_draw"],
-            prob_away=d["prob_away"],
-            predicted_score=d.get("predicted_score", ""),
-            opening_odds_home=d.get("opening_odds_home"),
-            opening_odds_draw=d.get("opening_odds_draw"),
-            opening_odds_away=d.get("opening_odds_away"),
-            match_date=d.get("match_date"),
-            league=d.get("league"),
+            home_team=known["home_team"],
+            away_team=known["away_team"],
+            prob_home=known["prob_home"],
+            prob_draw=known["prob_draw"],
+            prob_away=known["prob_away"],
+            predicted_score=known.get("predicted_score", ""),
+            opening_odds_home=known.get("opening_odds_home"),
+            opening_odds_draw=known.get("opening_odds_draw"),
+            opening_odds_away=known.get("opening_odds_away"),
+            match_date=known.get("match_date"),
+            league=known.get("league"),
+            **extra,
         )
-        rec.id = d["id"]
-        rec.created_at = d.get("created_at", "")
-        rec.actual_home_goals = d.get("actual_home_goals")
-        rec.actual_away_goals = d.get("actual_away_goals")
-        rec.actual_result = d.get("actual_result")
-        rec.closing_odds_home = d.get("closing_odds_home")
-        rec.closing_odds_draw = d.get("closing_odds_draw")
-        rec.closing_odds_away = d.get("closing_odds_away")
-        rec.profit_loss = d.get("profit_loss")
-        rec.clv_home = d.get("clv_home")
-        rec.clv_draw = d.get("clv_draw")
-        rec.clv_away = d.get("clv_away")
+        rec.id = known["id"]
+        rec.created_at = known.get("created_at", "")
+        rec.actual_home_goals = known.get("actual_home_goals")
+        rec.actual_away_goals = known.get("actual_away_goals")
+        rec.actual_result = known.get("actual_result")
+        rec.closing_odds_home = known.get("closing_odds_home")
+        rec.closing_odds_draw = known.get("closing_odds_draw")
+        rec.closing_odds_away = known.get("closing_odds_away")
+        rec.profit_loss = known.get("profit_loss")
+        rec.clv_home = known.get("clv_home")
+        rec.clv_draw = known.get("clv_draw")
+        rec.clv_away = known.get("clv_away")
         return rec
 
 
@@ -201,9 +250,15 @@ class PredictionTracker:
         logger.info("Loaded %d prediction records", len(self._records))
 
     def _save(self):
-        with open(self.path, "w", encoding="utf-8") as f:
-            for rec in self._records:
-                f.write(json.dumps(rec.to_dict(), ensure_ascii=False) + "\n")
+        tmp = self.path.with_suffix(".jsonl.tmp")
+        try:
+            with open(tmp, "w", encoding="utf-8") as f:
+                for rec in self._records:
+                    f.write(json.dumps(rec.to_dict(), ensure_ascii=False) + "\n")
+            os.replace(tmp, self.path)
+        except Exception:
+            tmp.unlink(missing_ok=True)
+            raise
 
     def add(self, record: PredictionRecord):
         self._records.append(record)
@@ -240,7 +295,7 @@ class PredictionTracker:
     def summary(self) -> Dict:
         resolved = self.get_records(resolved_only=True)
         if not resolved:
-            return {"total": 0}
+            return {"total_predictions": 0}
 
         total = len(resolved)
         correct = sum(1 for r in resolved if r.actual_result == self._pick(r))
